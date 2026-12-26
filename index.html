@@ -1,11 +1,208 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10192b"><title>MKW チーム戦トラッカー</title><style>
-:root{font-family:system-ui,-apple-system,sans-serif;color:#eaf2ff;background:#0b1220}*{box-sizing:border-box}body{margin:0}main{max-width:850px;margin:auto;padding:18px 14px 50px}header{display:flex;justify-content:space-between;align-items:center;gap:10px}h1{font-size:1.35rem;margin:10px 0}h2{font-size:1.08rem;margin:0 0 14px}.sub{color:#9dafc8;font-size:.84rem}.panel{background:#17233a;border:1px solid #2a3a55;border-radius:16px;padding:16px;margin-top:14px}label{font-size:.88rem;color:#c7d6ed}select,input,button{font:inherit;border-radius:10px}select,input{background:#0c1729;border:1px solid #3a4c68;color:#fff;padding:11px;min-width:0}button{border:0;padding:12px 14px;font-weight:700;color:#fff;background:#385c99;cursor:pointer}button:disabled{opacity:.45}button.secondary{background:#293b55}button.danger{background:#673345}.flex{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.flex>*{flex:1}.teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.team{background:#101c30;border:1px solid #34445d;border-radius:12px;padding:10px}.team input{width:100%;margin-bottom:8px}.team strong{font-size:1.3rem}.rankgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.rank{display:flex;align-items:center;gap:8px;background:#101c30;border-radius:10px;padding:7px}.rank span{width:35px;font-size:.85rem;color:#aebdd2}.rank select{width:100%;padding:9px 5px}.muted{color:#9dafc8}.chartbox{width:100%;overflow:hidden}canvas{width:100%;height:260px;display:block}.history{width:100%;border-collapse:collapse;font-size:.85rem}.history th,.history td{padding:9px 5px;border-bottom:1px solid #34445d;text-align:center}.scroll{overflow-x:auto}.notice{font-size:.83rem;color:#aebdd2}.topgap{margin-top:12px}.pill{background:#253753;padding:6px 9px;border-radius:999px;font-size:.8rem}#status{min-height:1.2em;color:#a4e9c6}a{color:#9bc7ff}@media(min-width:620px){.rankgrid{grid-template-columns:repeat(3,minmax(0,1fr))}.teams{grid-template-columns:repeat(3,minmax(0,1fr))}}
-</style></head><body><main><header><div><h1>🏁 MKW チーム戦トラッカー</h1><div class="sub">スマホ対応・手入力・自動保存</div></div><span class="pill" id="roundLabel">0 R</span></header>
-<section class="panel"><h2>試合設定</h2><div class="flex"><label>対戦形式<br><select id="format"><option value="2">2 vs 2</option><option value="3">3 vs 3</option><option value="4">4 vs 4</option><option value="6" selected>6 vs 6</option><option value="12">12 vs 12</option></select></label><label>参加人数<br><select id="count"><option value="12" selected>12人</option><option value="24">24人</option></select></label></div><p class="notice">チーム数は参加人数 ÷ チーム人数。得点表は24人戦の標準配点を初期値に設定しています。大会ルールに合わせて編集できます。</p><div id="teams" class="teams"></div></section>
-<section class="panel"><h2>レース結果を入力</h2><p class="notice">各順位のチームを選んで「このレースを追加」。すべてのチームが規定人数になるように選択してください。</p><div id="rankings" class="rankgrid"></div><div class="flex topgap"><button id="add">＋ このレースを追加</button><button class="secondary" id="undo">↶ 1レース戻す</button></div><div id="status" class="topgap" role="status"></div></section>
-<section class="panel"><h2>累積点差の推移</h2><div class="sub">基準：チーム1との差（チーム1がリードすると相手チームの線はマイナス）</div><div class="chartbox"><canvas id="graph" aria-label="累積点差の折れ線グラフ" role="img"></canvas></div></section>
-<section class="panel"><h2>レース履歴</h2><div class="scroll"><table class="history"><thead id="historyHead"></thead><tbody id="historyBody"></tbody></table></div></section>
-<section class="panel"><h2>配点・バックアップ</h2><label>順位別得点（1位から順に、カンマ区切り）<textarea id="scores" style="width:100%;min-height:78px;background:#0c1729;border:1px solid #3a4c68;color:#fff;border-radius:10px;padding:10px;font:inherit"></textarea></label><div class="flex topgap"><button class="secondary" id="saveScores">配点を保存</button><button class="secondary" id="export">JSONを書き出す</button><button class="secondary" id="importBtn">JSONを読み込む</button><input type="file" id="importFile" accept="application/json" hidden></div><div class="topgap"><button class="danger" id="reset">試合をリセット</button></div><p class="notice">この端末のブラウザに自動保存されます。ブラウザのデータを削除すると消えるため、必要ならJSONを保存してください。</p></section>
-<footer class="sub topgap">非公式のファン製ツール。任天堂および元のMKW Mogi Trackerとは無関係です。</footer></main><script>
-(()=>{'use strict';const $=id=>document.getElementById(id);const COLORS=['#6ea8ff','#ff8a9d','#ffd16d','#8fe2b2','#b6a0ff','#ffb77e','#7ce5e3','#f18cda','#d5e68b','#a9b9d4','#e6a6a6','#a0d0ff'];const defaultScores=[15,12,10,9,8,7,6,5,4,3,2,1,0,0,0,0,0,0,0,0,0,0,0,0];let state;const teamN=()=>state.count/state.format;const defaults=()=>({format:6,count:12,names:Array.from({length:12},(_,i)=>`チーム${i+1}`),scores:defaultScores.slice(),rounds:[]});try{state=JSON.parse(localStorage.getItem('mkw-tracker-v1'))||defaults()}catch{state=defaults()}if(![2,3,4,6,12].includes(state.format)||![12,24].includes(state.count)||state.count%state.format)state=defaults();function save(){localStorage.setItem('mkw-tracker-v1',JSON.stringify(state))}function calc(){const sums=Array(teamN()).fill(0),rows=[];for(const round of state.rounds){const per=Array(teamN()).fill(0);round.forEach((team,i)=>per[team]+=state.scores[i]||0);per.forEach((v,i)=>sums[i]+=v);rows.push({per,cum:sums.slice()})}return{rows,sums}}function showTeams(){const {sums}=calc();$('teams').innerHTML='';for(let i=0;i<teamN();i++){const d=document.createElement('div');d.className='team';d.style.borderTop=`3px solid ${COLORS[i]}`;const inp=document.createElement('input');inp.value=state.names[i]||`チーム${i+1}`;inp.setAttribute('aria-label',`チーム${i+1}の名前`);inp.onchange=()=>{state.names[i]=inp.value.trim()||`チーム${i+1}`;save();render()};const v=document.createElement('strong');v.textContent=sums[i]+' pt';d.append(inp,v);$('teams').append(d)}}function showRanks(){const box=$('rankings');box.innerHTML='';for(let i=0;i<state.count;i++){const d=document.createElement('label');d.className='rank';const sp=document.createElement('span');sp.textContent=(i+1)+'位';const sel=document.createElement('select');sel.dataset.rank=i;for(let j=0;j<teamN();j++){const opt=document.createElement('option');opt.value=j;opt.textContent=state.names[j]||`チーム${j+1}`;sel.append(opt)}sel.value=Math.floor(i/state.format);d.append(sp,sel);box.append(d)}}function history(){const {rows}=calc();$('roundLabel').textContent=rows.length+' R';$('undo').disabled=!rows.length;$('historyHead').innerHTML='';$('historyBody').innerHTML='';const head=document.createElement('tr');['R',...Array.from({length:teamN()},(_,i)=>state.names[i]||`チーム${i+1}`)].forEach(x=>{const th=document.createElement('th');th.textContent=x;head.append(th)});$('historyHead').append(head);rows.forEach((row,r)=>{const tr=document.createElement('tr');[r+1,...row.cum].forEach(x=>{const td=document.createElement('td');td.textContent=x;tr.append(td)});$('historyBody').append(tr)})}function graph(){const c=$('graph'),rect=c.getBoundingClientRect(),w=Math.max(300,rect.width),h=260,dpr=window.devicePixelRatio||1;c.width=w*dpr;c.height=h*dpr;const ctx=c.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);const {rows}=calc(),data=Array.from({length:teamN()-1},(_,i)=>[0,...rows.map(r=>r.cum[i+1]-r.cum[0])]);const values=[0,...data.flat()],min=Math.min(...values),max=Math.max(...values),pad=Math.max(8,(max-min)*.18),lo=min-pad,hi=max+pad,left=42,right=w-14,top=18,bottom=h-34;const X=i=>left+(right-left)*i/Math.max(1,rows.length),Y=v=>bottom-(v-lo)/(hi-lo)*(bottom-top);ctx.font='11px system-ui';ctx.textAlign='right';for(let k=0;k<=4;k++){const val=lo+(hi-lo)*k/4,y=Y(val);ctx.strokeStyle='#34455f';ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.stroke();ctx.fillStyle='#aabbd2';ctx.fillText(Math.round(val),left-7,y+4)}ctx.strokeStyle='#aebbd2';ctx.setLineDash([5,5]);ctx.beginPath();ctx.moveTo(left,Y(0));ctx.lineTo(right,Y(0));ctx.stroke();ctx.setLineDash([]);data.forEach((arr,i)=>{ctx.strokeStyle=COLORS[i+1];ctx.lineWidth=2.6;ctx.beginPath();arr.forEach((v,j)=>j?ctx.lineTo(X(j),Y(v)):ctx.moveTo(X(j),Y(v)));ctx.stroke();arr.forEach((v,j)=>{ctx.beginPath();ctx.arc(X(j),Y(v),2.6,0,Math.PI*2);ctx.fillStyle=COLORS[i+1];ctx.fill()})});ctx.fillStyle='#aabbd2';ctx.textAlign='center';for(let i=0;i<=rows.length;i++){if(i%Math.max(1,Math.ceil(rows.length/7))===0||i===rows.length)ctx.fillText(i+'R',X(i),h-12)}if(!rows.length){ctx.fillStyle='#aabbd2';ctx.textAlign='center';ctx.fillText('レースを追加するとグラフが表示されます',w/2,h/2)}}function render(){showTeams();showRanks();history();graph();$('format').value=state.format;$('count').value=state.count;$('scores').value=state.scores.slice(0,state.count).join(', ')}function config(){if(state.rounds.length&&!confirm('対戦形式を変えると試合履歴が消えます。続けますか？')){render();return}state.format=Number($('format').value);state.count=Number($('count').value);if(state.count%state.format){state.format=6;$('format').value=6}state.rounds=[];save();render()}$('format').onchange=config;$('count').onchange=config;$('add').onclick=()=>{const picks=[...document.querySelectorAll('[data-rank]')].map(s=>Number(s.value));const counts=Array(teamN()).fill(0);picks.forEach(i=>counts[i]++);if(counts.some(x=>x!==state.format)){$('status').textContent=`各チームが${state.format}人ずつになるように入力してね`;return}state.rounds.push(picks);save();$('status').textContent=`${state.rounds.length}レース目を追加しました`;render()};$('undo').onclick=()=>{if(state.rounds.length){state.rounds.pop();save();render()}};$('saveScores').onclick=()=>{const nums=$('scores').value.split(/[,，\s]+/).filter(Boolean).map(Number);if(nums.length!==state.count||nums.some(n=>!Number.isFinite(n)||n<0)){alert(`${state.count}個の0以上の得点を入力してください`);return}state.scores=nums;save();render();$('status').textContent='配点を保存しました'};$('reset').onclick=()=>{if(confirm('全レースの結果を消去しますか？')){state.rounds=[];save();render()}};$('export').onclick=()=>{const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='mkw-tracker-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};$('importBtn').onclick=()=>$('importFile').click();$('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const s=JSON.parse(await f.text());if(![12,24].includes(s.count)||![2,3,4,6,12].includes(s.format)||s.count%s.format||!Array.isArray(s.rounds)||!Array.isArray(s.scores)||s.scores.length<s.count||!s.rounds.every(r=>Array.isArray(r)&&r.length===s.count&&r.every(x=>Number.isInteger(x)&&x>=0&&x<s.count/s.format)))throw Error('invalid');state=s;save();render()}catch{alert('バックアップファイルを読み込めませんでした')}};window.addEventListener('resize',graph);render()})();
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10192b">
+<title>MKW チーム戦トラッカー v6.1</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif;color:#eaf2ff;background:#0b1220}
+*{box-sizing:border-box}body{margin:0}main{max-width:980px;margin:auto;padding:16px 12px 48px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px}h1{font-size:1.28rem;margin:8px 0}h2{font-size:1.05rem;margin:0 0 12px}
+.sub,.muted,.notice{color:#a9bad2;font-size:.84rem}.panel{background:#17233a;border:1px solid #2b3d59;border-radius:15px;padding:14px;margin-top:13px}
+.flex{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.flex>*{flex:1;min-width:120px}
+label{font-size:.86rem;color:#cbd9ed}select,input,textarea,button{font:inherit;border-radius:9px}
+select,input,textarea{background:#0c1729;border:1px solid #405473;color:#fff;padding:10px;width:100%;margin-top:5px}
+button{border:0;padding:11px 13px;font-weight:700;color:#fff;background:#3c67a5;cursor:pointer}button.secondary{background:#30425e}button.danger{background:#71394b}button:disabled{opacity:.45}
+.pill{background:#263a59;padding:6px 9px;border-radius:999px;font-size:.8rem}.teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin-top:10px}
+.team{background:#101c30;border:1px solid #344761;border-radius:11px;padding:10px}.team input{margin:0 0 6px}.team strong{font-size:1.15rem}
+table{border-collapse:collapse;width:100%;font-size:.84rem}th,td{padding:7px 5px;border-bottom:1px solid #344761;text-align:center}th{color:#b9cbe3}
+.scroll{overflow-x:auto}.rankgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}.rank{background:#101c30;padding:8px;border-radius:9px}
+.notice{line-height:1.55}.status{min-height:1.3em;color:#a5e8c2;font-size:.85rem}.top{margin-top:10px}.hidden{display:none!important}
+.canvaswrap{width:100%;overflow:hidden}canvas{width:100%;height:260px;display:block}
+.photo{border:1px dashed #60799d;border-radius:12px;padding:12px;margin-top:8px}
+.rowitem{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid #344761}
+.rowitem input{margin:0}.small{font-size:.78rem}.warn{color:#ffd18a}.ok{color:#a5e8c2}
+@media(max-width:430px){.rowitem{grid-template-columns:1fr 1fr}.rowitem .rowtag{grid-column:1/-1}}
+</style>
+</head>
+<body><main>
+<header><div><h1>🏁 MKW チーム戦トラッカー</h1><div class="sub">v6.1｜12p・24p／画像・手動集計</div></div><span class="pill" id="roundLabel">0 R</span></header>
+
+<section class="panel">
+<h2>① 試合設定</h2>
+<div class="flex">
+<label>参加人数<select id="count"><option value="12">12p</option><option value="24">24p</option></select></label>
+<label>チーム人数<select id="format"><option value="2">2人</option><option value="3">3人</option><option value="4">4人</option><option value="6" selected>6人</option><option value="12">12人</option></select></label>
+<label>入力方法<select id="mode"><option value="manual">手動入力</option><option value="photo">画像から入力</option></select></label>
+</div>
+<p class="notice">チームTAGを登録して集計します。チーム人数と参加人数が割り切れる形式を選んでください。</p>
+<div id="teams" class="teams"></div>
+</section>
+
+<section class="panel" id="manualPanel">
+<h2>② 手動でレース結果を入力</h2>
+<p class="notice" id="manualHelp">各順位のTAGを選択してください。12pは順位点、24pは累積得点入力を使います。</p>
+<div id="manual12">
+<div id="rankings" class="rankgrid"></div>
+<div class="flex top"><button id="add12">＋ このレースを追加</button><button class="secondary" id="undo12">↶ 1レース戻す</button></div>
+</div>
+<div id="manual24" class="hidden">
+<p class="notice">レース前に撮影した累積得点を入力。24人分を登録してTAGごとに合算します。</p>
+<div class="flex"><button class="secondary" id="fill24">24人分の入力欄を作成</button><button id="add24">＋ 累積得点を記録</button></div>
+<div id="players24" class="top"></div>
+</div>
+<div id="manualStatus" class="status top" role="status"></div>
+</section>
+
+<section class="panel hidden" id="photoPanel">
+<h2>② 画像から入力</h2>
+<p class="notice">12pは順位結果の画像、24pはレース前の累積得点画面を選択。24pは複数枚をまとめて追加できます。OCR結果は必ず確認・修正してから登録してください。</p>
+<div class="photo">
+<label>画像を選択（複数選択可）<input id="images" type="file" accept="image/*" multiple></label>
+<div id="previews" class="top"></div>
+<div class="flex top"><button id="runOCR">画像を読み取る</button><button class="secondary" id="clearImages">画像をクリア</button></div>
+<p id="ocrStatus" class="status top"></p>
+</div>
+<div id="ocrEditor" class="top hidden">
+<p class="notice warn">読み取りは誤認識することがあります。TAGと数値を照合してください。</p>
+<div class="flex"><label>画像の種類<select id="photoType"><option value="rank">12p：順位</option><option value="cumulative">24p：累積得点</option></select></label></div>
+<div id="ocrRows" class="top"></div>
+<div class="flex top"><button id="addOCR">確認して集計に追加</button><button class="secondary" id="cancelOCR">取り消し</button></div>
+</div>
+</section>
+
+<section class="panel">
+<h2>③ チーム合計</h2>
+<div id="totals" class="teams"></div>
+</section>
+<section class="panel">
+<h2>④ 累積点差の推移</h2>
+<p class="sub">チーム1との差。チーム1がリードすると相手チームはマイナス。</p>
+<div class="canvaswrap"><canvas id="graph" role="img" aria-label="累積点差グラフ"></canvas></div>
+</section>
+<section class="panel">
+<h2>⑤ レース履歴</h2><div class="scroll"><table><thead id="historyHead"></thead><tbody id="historyBody"></tbody></table></div>
+</section>
+<section class="panel">
+<h2>⑥ DC補正（24p）</h2>
+<p class="notice">DCした人の補正を登録します。レース前DCは「CPU点＋DC前＋DC後」、レース中DCは「CPU累積点＋DC後」で計算します。</p>
+<div class="flex">
+<label>対象TAG<select id="dcTag"></select></label>
+<label>DCタイミング<select id="dcWhen"><option value="before">レース前DC</option><option value="during">レース中DC</option></select></label>
+</div>
+<div class="flex top"><label>CPU点／CPU累積点<input id="dcCpu" type="number" min="0" value="0"></label><label>DC前の点数<input id="dcBefore" type="number" min="0" value="0"></label><label>DC後の点数<input id="dcAfter" type="number" min="0" value="0"></label></div>
+<div class="flex top"><button id="applyDC">DC補正を反映</button><button class="secondary" id="clearDC">補正を解除</button></div>
+<p id="dcStatus" class="status top"></p>
+</section>
+<section class="panel">
+<h2>⑦ 保存・バックアップ</h2>
+<div class="flex"><button class="secondary" id="export">JSONを書き出す</button><button class="secondary" id="importBtn">JSONを読み込む</button><input id="importFile" type="file" accept="application/json" hidden></div>
+<button class="danger top" id="reset">試合をリセット</button>
+<p class="notice top">入力内容はこの端末のブラウザに自動保存されます。ブラウザのデータ削除に備えてJSONバックアップを保存してください。</p>
+</section>
+<footer class="sub top">非公式ファン製ツール。任天堂とは無関係です。</footer>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+const POINTS12=[15,12,10,9,8,7,6,5,4,3,2,1];
+const POINTS24=[15,12,10,9,9,8,8,7,7,6,6,6,5,5,5,4,4,4,3,3,3,2,2,1];
+const COLORS=['#6ea8ff','#ff8a9d','#ffd16d','#8fe2b2','#b6a0ff','#ffb77e','#7ce5e3','#f18cda','#d5e68b','#a9b9d4','#e6a6a6','#a0d0ff'];
+const fresh=()=>({count:12,format:6,tags:['A','B'],rounds:[],dc:{},lastCum:[]});
+let state;try{state=JSON.parse(localStorage.getItem('mkw-tracker-v61'))||fresh()}catch{state=fresh()}
+function teamCount(){return state.count/state.format}
+function tags(){return state.tags.slice(0,teamCount())}
+function save(){localStorage.setItem('mkw-tracker-v61',JSON.stringify(state))}
+function safe(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function teamIndex(t){return tags().findIndex(x=>x===t)}
+function cumulativeRows(){return state.rounds}
+function totals(){let a=Array(teamCount()).fill(0);if(state.count===24){if(state.rounds.length)a=state.rounds[state.rounds.length-1].values.slice();}else{state.rounds.forEach(r=>r.values.forEach((v,i)=>a[i]+=Number(v)||0));}for(const [tag,d] of Object.entries(state.dc||{})){const i=teamIndex(tag);if(i>=0)a[i]+=(Number(d.result)||0)-(Number(d.cpu)||0);}return a}
+function graphRows(){if(state.count===24)return state.rounds.map(r=>r.values.slice());const a=Array(teamCount()).fill(0);return state.rounds.map(r=>{r.values.forEach((v,i)=>a[i]+=v);return a.slice()})}
+function options(sel){return tags().map((t,i)=>`<option value="${i}" ${i===sel?'selected':''}>${safe(t)}</option>`).join('')}
+function renderTeams(){
+ $('teams').innerHTML=tags().map((t,i)=>`<div class="team"><label>チーム${i+1} TAG<input data-tag="${i}" value="${safe(t)}" maxlength="12"></label><div class="muted">累計：<b>${totals()[i]||0} pt</b></div></div>`).join('');
+ $('totals').innerHTML=tags().map((t,i)=>`<div class="team"><div class="muted">${safe(t)}</div><strong>${totals()[i]||0} pt</strong></div>`).join('');
+ $('dcTag').innerHTML=tags().map(t=>`<option value="${safe(t)}">${safe(t)}</option>`).join('');
+ document.querySelectorAll('[data-tag]').forEach(el=>el.onchange=()=>{const i=+el.dataset.tag;state.tags[i]=el.value.trim()||String.fromCharCode(65+i);save();render()});
+}
+function renderRanks(){
+ $('rankings').innerHTML=Array.from({length:12},(_,i)=>`<label class="rank">${i+1}位<select data-rank="${i}">${options(Math.min(teamCount()-1,Math.floor(i/state.format)))}</select></label>`).join('');
+}
+function render24Players(){
+ $('players24').innerHTML=Array.from({length:24},(_,i)=>`<div class="rowitem"><span class="rowtag">${i+1}人目 TAG</span><select data-p24tag="${i}">${options(Math.min(teamCount()-1,Math.floor(i/state.format)))}</select><input data-p24score="${i}" type="number" min="0" placeholder="累積得点"></div>`).join('');
+}
+function history(){
+ const head=$('historyHead'),body=$('historyBody');head.innerHTML='';body.innerHTML='';
+ const tr=document.createElement('tr');['記録',...tags()].forEach(x=>{let th=document.createElement('th');th.textContent=x;tr.append(th)});head.append(tr);
+ state.rounds.forEach((r,i)=>{const tr=document.createElement('tr');[`${i+1} (${r.kind==='cum'?'累積':'順位'})`,...r.values].forEach(x=>{let td=document.createElement('td');td.textContent=x;tr.append(td)});body.append(tr)});
+ $('roundLabel').textContent=state.rounds.length+'記録';
+}
+function graph(){
+ const c=$('graph'),w=Math.max(290,c.clientWidth),h=260,dpr=devicePixelRatio||1;c.width=w*dpr;c.height=h*dpr;const x=c.getContext('2d');x.scale(dpr,dpr);x.clearRect(0,0,w,h);
+ const rows=state.rounds,cumulative=graphRows(),series=Array.from({length:teamCount()-1},(_,i)=>[0,...cumulative.map(r=>r[i+1]-r[0])]);
+ const vals=[0,...series.flat()],mn=Math.min(...vals),mx=Math.max(...vals),pad=Math.max(5,(mx-mn)*.15),lo=mn-pad,hi=mx+pad,L=42,R=w-12,T=15,B=h-30;
+ const X=i=>L+(R-L)*i/Math.max(1,rows.length),Y=v=>B-(v-lo)/(hi-lo)*(B-T);
+ x.font='11px system-ui';x.textAlign='right';for(let k=0;k<=4;k++){let v=lo+(hi-lo)*k/4,y=Y(v);x.strokeStyle='#344761';x.beginPath();x.moveTo(L,y);x.lineTo(R,y);x.stroke();x.fillStyle='#a9bad2';x.fillText(Math.round(v),L-6,y+4)}
+ x.setLineDash([4,4]);x.strokeStyle='#9badc5';x.beginPath();x.moveTo(L,Y(0));x.lineTo(R,Y(0));x.stroke();x.setLineDash([]);
+ series.forEach((s,i)=>{x.strokeStyle=COLORS[(i+1)%COLORS.length];x.lineWidth=2.5;x.beginPath();s.forEach((v,j)=>j?x.lineTo(X(j),Y(v)):x.moveTo(X(j),Y(v)));x.stroke()});
+ x.fillStyle='#a9bad2';x.textAlign='center';for(let i=0;i<=rows.length;i++)if(i===0||i===rows.length||i%Math.max(1,Math.ceil(rows.length/7))===0)x.fillText(i,X(i),h-9);
+ if(!rows.length){x.textAlign='center';x.fillText('記録を追加するとグラフが表示されます',w/2,h/2)}
+}
+function render(){
+ $('count').value=state.count;$('format').value=state.format;
+ $('manual12').classList.toggle('hidden',state.count!==12);$('manual24').classList.toggle('hidden',state.count!==24);
+ $('manualHelp').textContent=state.count===12?'順位ごとのTAGを選択。12pの順位点（15,12,10,9,8,7,6,5,4,3,2,1）で集計します。':'24人分のTAGとレース前の累積得点を記録します。';
+ renderTeams();renderRanks();history();graph();
+}
+function config(){const count=+$('count').value,format=+$('format').value;if(count%format){alert('参加人数をチーム人数で割り切れるようにしてください');render();return}
+ if(state.rounds.length&&!confirm('設定を変更すると現在の記録が消えます。続けますか？')){render();return}
+ state.count=count;state.format=format;state.tags=Array.from({length:count/format},(_,i)=>state.tags[i]||String.fromCharCode(65+i));state.rounds=[];state.dc={};save();render()}
+$('count').onchange=config;$('format').onchange=config;
+$('mode').onchange=()=>{$('manualPanel').classList.toggle('hidden',$('mode').value!=='manual');$('photoPanel').classList.toggle('hidden',$('mode').value!=='photo')};
+$('add12').onclick=()=>{const picks=[...document.querySelectorAll('[data-rank]')].map(e=>+e.value),values=Array(teamCount()).fill(0);picks.forEach((t,i)=>values[t]+=POINTS12[i]);state.rounds.push({kind:'rank',values});save();render();$('manualStatus').textContent='順位点を追加しました'};
+$('undo12').onclick=()=>{state.rounds.pop();save();render()};
+$('fill24').onclick=render24Players;
+$('add24').onclick=()=>{const ts=[...document.querySelectorAll('[data-p24tag]')],ss=[...document.querySelectorAll('[data-p24score]')];if(ts.length!==24){render24Players();$('manualStatus').textContent='TAGと累積得点を入力してください';return}
+ const values=Array(teamCount()).fill(0);for(let i=0;i<24;i++){let score=Number(ss[i].value);if(ss[i].value===''||!Number.isFinite(score)||score<0){$('manualStatus').textContent=`${i+1}人目の累積得点を確認してください`;return}values[+ts[i].value]+=score}
+ state.rounds.push({kind:'cum',values});state.lastCum=values;save();render();$('manualStatus').textContent='24pの累積スナップショットを記録しました。次回は新しい累積値で更新してください。'};
+$('images').onchange=()=>{$('previews').innerHTML=[...$('images').files].map(f=>`<div class="small">${safe(f.name)}</div>`).join('');$('ocrEditor').classList.add('hidden')};
+$('clearImages').onclick=()=>{$('images').value='';$('previews').innerHTML='';$('ocrEditor').classList.add('hidden');$('ocrStatus').textContent=''};
+let recognized=[];
+$('runOCR').onclick=async()=>{const files=[...$('images').files];if(!files.length){$('ocrStatus').textContent='先に画像を選択してください';return}
+ if(!window.Tesseract){$('ocrStatus').textContent='OCRライブラリを読み込めません。通信環境を確認してください';return}
+ $('ocrStatus').textContent='画像を読み取り中…（初回は時間がかかります）';recognized=[];
+ try{const worker=await Tesseract.createWorker('eng+jpn',1,{logger:m=>{if(m.status==='recognizing text')$('ocrStatus').textContent=`読み取り中… ${Math.round((m.progress||0)*100)}%`}});
+ for(const f of files){const res=await worker.recognize(f);recognized.push({name:f.name,text:res.data.text})}
+ await worker.terminate();
+ const all=recognized.map(x=>x.text).join('\\n');$('ocrStatus').textContent='読み取り完了。下のTAG・数値を確認してね。';
+ const lines=all.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+ let parsed=[];
+ for(const line of lines){let m=line.match(/^\\s*([A-Za-z0-9ぁ-んァ-ヶ一-龠_-]{1,12})\\s+([0-9]{1,4})\\s*$/);if(m)parsed.push({tag:m[1],num:+m[2]})}
+ if(!parsed.length){parsed=lines.map(line=>({tag:'',num:''})).slice(0,24)}
+ recognized=parsed.slice(0,24);$('photoType').value=state.count===24?'cumulative':'rank';
+ $('ocrRows').innerHTML=recognized.map((r,i)=>`<div class="rowitem"><span class="rowtag">${i+1}行目</span><input data-ocr-tag="${i}" value="${safe(r.tag)}" placeholder="TAG"><input data-ocr-num="${i}" type="number" min="0" value="${r.num}" placeholder="${state.count===12?'順位':'累積得点'}"></div>`).join('');
+ $('ocrEditor').classList.remove('hidden');
+ }catch(e){$('ocrStatus').textContent='読み取りに失敗しました。画像を確認するか手動入力を使ってください。'}}
+$('cancelOCR').onclick=()=>$('ocrEditor').classList.add('hidden');
+$('photoType').onchange=()=>{};
+$('addOCR').onclick=()=>{
+ const typ=$('photoType').value,ts=[...document.querySelectorAll('[data-ocr-tag]')],ns=[...document.querySelectorAll('[data-ocr-num]')],values=Array(teamCount()).fill(0);
+ if(!ts.length){$('ocrStatus').textContent='読み取り結果がありません';return}
+ for(let i=0;i<ts.length;i++){const tag=ts[i].value.trim(),n=Number(ns[i].value),ti=teamIndex(tag);if(ti<0||ns[i].value===''||!Number.isFinite(n)){ $('ocrStatus').textContent=`${i+1}行目のTAGまたは数値を修正してください（TAGは登録済みのもの）`;return}
+ if(typ==='rank'){if(n<1||n>12){$('ocrStatus').textContent='順位は1〜12で入力してください';return}values[ti]+=POINTS12[n-1]}else values[ti]+=n}
+ if(typ==='cumulative'&&state.rounds.some(r=>r.kind==='cum')){if(!confirm('24pの累積得点は今回の記録値をチーム合計に加算します。前回画像と同じ内容ではありませんか？'))return}
+ if(typ==='cum'&&state.count===24){state.rounds.push({kind:'cum',values});state.lastCum=values;}else state.rounds.push({kind:'rank',values});save();render();$('ocrStatus').textContent='画像の読み取り結果を集計に追加しました';$('ocrEditor').classList.add('hidden')
+};
+$('applyDC').onclick=()=>{const tag=$('dcTag').value,when=$('dcWhen').value,cpu=+$('dcCpu').value,before=+$('dcBefore').value,after=+$('dcAfter').value;if([cpu,before,after].some(v=>!Number.isFinite(v)||v<0)){ $('dcStatus').textContent='0以上の数値を入力してください';return}
+ const result=when==='before'?cpu+before+after:cpu+after;state.dc[tag]={when,cpu,before,after,result};save();render();$('dcStatus').textContent=`${tag}のDC補正値：${result} pt（チーム合計に反映）`;};
+$('clearDC').onclick=()=>{delete state.dc[$('dcTag').value];save();$('dcStatus').textContent='DC補正を解除しました'};
+$('export').onclick=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));a.href=u;a.download='mkw-v61-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1500)};
+$('importBtn').onclick=()=>$('importFile').click();
+$('importFile').onchange=async e=>{try{const s=JSON.parse(await e.target.files[0].text());if(![12,24].includes(s.count)||!Number.isInteger(s.format)||s.count%s.format||!Array.isArray(s.rounds))throw Error();state=s;save();render()}catch{alert('バックアップを読み込めませんでした')}};
+$('reset').onclick=()=>{if(confirm('すべての試合記録とDC補正を消しますか？')){state=fresh();save();render()}};
+window.addEventListener('resize',graph);
+if(!Array.isArray(state.tags)||state.tags.length!==state.count/state.format)state.tags=Array.from({length:state.count/state.format},(_,i)=>String.fromCharCode(65+i));
+render();
+})();
 </script></body></html>
