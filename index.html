@@ -183,7 +183,10 @@ $('runOCR').onclick=async()=>{const files=[...$('images').files];if(!files.lengt
  recognized=parsed.slice(0,24);$('photoType').value=state.count===24?'cumulative':'rank';
  $('ocrRows').innerHTML=recognized.map((r,i)=>`<div class="rowitem"><span class="rowtag">${i+1}行目</span><input data-ocr-tag="${i}" value="${safe(r.tag)}" placeholder="TAG"><input data-ocr-num="${i}" type="number" min="0" value="${r.num}" placeholder="${state.count===12?'順位':'累積得点'}"></div>`).join('');
  $('ocrEditor').classList.remove('hidden');
- }catch(e){$('ocrStatus').textContent='OCRエラー'}}
+ }catch(e){
+ console.error('OCR ERROR:',e);
+ $('ocrStatus').textContent='OCRエラー：'+String(e);
+ }
 $('cancelOCR').onclick=()=>$('ocrEditor').classList.add('hidden');
 $('photoType').onchange=()=>{};
 $('addOCR').onclick=()=>{
